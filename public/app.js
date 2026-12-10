@@ -503,7 +503,33 @@
   window.addEventListener('resize', resize);
   resize();
   checkStatus(false);
-  Promise.all([fetch('/api/config').then((r) => r.json()), fetch('/api/spots').then((r) => r.json())])
+  // サーバー（node server.js）があればAPIから、無ければ（GitHub Pages等）同梱のspots.jsonから同じ値を計算して使う
+  async function loadData() {
+    try {
+      return await Promise.all([fetch('/api/config').then((r) => r.json()), fetch('/api/spots').then((r) => r.json())]);
+    } catch (_) { /* サーバーなし */ }
+    const origin = { lat: 35.667744, lng: 139.756058 };
+    const DIRS = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+    const raw = await (await fetch('../spots.json')).json();
+    const list = raw.map((s) => {
+      const n = (s.lat - origin.lat) * 111320;
+      const e = (s.lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180);
+      const dist = Math.hypot(e, n);
+      const bearing = ((Math.atan2(e, n) * 180) / Math.PI + 360) % 360;
+      return {
+        ...s,
+        audio_url: String(s.audio_url || '').replace(/^\//, ''),
+        east_m: e,
+        north_m: n,
+        distance_m: dist,
+        bearing_deg: bearing,
+        walk_minutes: Math.max(1, Math.round(dist / 80)),
+        direction_label: DIRS[Math.floor((bearing + 22.5) / 45) % 8],
+      };
+    });
+    return [{ origin, printCooldownMs: 5000 }, list];
+  }
+  loadData()
     .then(([c, list]) => { cfg = c; spots = list; layout(); })
     .catch(() => toast('node server.js を起動してください', 8000));
   requestAnimationFrame(frame);
