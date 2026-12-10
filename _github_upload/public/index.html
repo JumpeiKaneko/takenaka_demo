@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>DOKOIKU?</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<!-- 左上：極小タイトル＆方位のみ -->
+<header id="hud-top">
+  <div class="hud-left">
+    <div class="brand">DOKOIKU?</div>
+    <div id="compass-readout" class="compass-readout">SE 135°</div>
+  </div>
+  <!-- 接続状態は世界観を壊さない極小ドット1個のみ（タップで詳細） -->
+  <button id="btn-status" class="status-dot-btn" type="button" aria-label="接続状態">
+    <span id="status-dot" class="dot"></span>
+  </button>
+</header>
+
+<!-- 右下：極薄360度レーダー＆極小ズーム -->
+<div id="hud-side">
+  <canvas id="radar" width="72" height="72" aria-label="360度レーダー"></canvas>
+  <div class="zoom-group">
+    <button id="btn-zoom-in" class="icon-btn" type="button" aria-label="ズームイン">＋</button>
+    <button id="btn-zoom-out" class="icon-btn" type="button" aria-label="ズームアウト">－</button>
+  </div>
+</div>
+
+<!-- 選択時：枠なし・極限ミニマルな静かなアクション -->
+<div id="action-minimal" hidden>
+  <div class="min-meta">
+    <span id="eq-bars" class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+    <span id="min-dir">SE  160M</span>
+  </div>
+  <button id="btn-go" class="go-btn" type="button">ここへ行く</button>
+</div>
+
+<div id="toast" hidden></div>
+
+<!-- 管理者用接続ステータス（右上の極小ドットをタップした時だけ開く） -->
+<div id="status-modal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <span>STATUS</span>
+      <button id="status-close" class="ghost-btn" type="button">閉じる</button>
+    </div>
+    <div class="status-rows">
+      <div class="status-row"><span>サーバー</span><strong id="st-server">確認中</strong></div>
+      <div class="status-row"><span>プリンタ</span><strong id="st-printer">確認中</strong></div>
+      <div class="status-row"><span>接続先</span><span id="st-detail" class="mono">—</span></div>
+      <div class="status-row"><span>iPad URL</span><span id="st-lan" class="mono">—</span></div>
+    </div>
+    <div class="modal-actions">
+      <button id="btn-recheck" class="ghost-btn" type="button">再確認</button>
+    </div>
+  </div>
+</div>
+
+<!-- レシート排出ビュー（OS印刷ダイアログは開かず、紙が下からせり上がる） -->
+<div id="preview" class="receipt-overlay" hidden>
+  <div class="receipt-stage">
+    <div id="preview-paper" class="receipt-sheet">
+      <img id="pv-img" alt="レシート">
+    </div>
+    <div class="receipt-footer-actions">
+      <button id="pv-save" class="ghost-btn" type="button">PNG保存</button>
+      <button id="pv-close" class="ghost-btn" type="button">戻る</button>
+    </div>
+  </div>
+</div>
+
+<script src="/receipt.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
