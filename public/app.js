@@ -244,14 +244,14 @@
     if (!AC) return false;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
     actx = new AC();
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       const el = new Audio();
       el.preload = 'auto';
       const gain = actx.createGain();
       gain.gain.value = 0;
       actx.createMediaElementSource(el).connect(gain);
       gain.connect(actx.destination);
-      decks.push({ el, gain, gen: 0, timer: 0, tail: 0 });
+      decks.push({ el, gain, gen: 0, timer: 0, tail: 0, url: '', tok: 0, next: -1 });
     }
     return true;
   }
@@ -269,59 +269,70 @@
   }
   ['touchend', 'click', 'pointerdown'].forEach((t) => document.addEventListener(t, unlockAudio, { passive: true }));
 
+  // 音量は等パワー曲線で動かす（2つの音が重なっても、中間で音量が凹まない）
   function rampTo(d, value, secs) {
-    const g = d.gain.gain, t = actx.currentTime;
+    const g = d.gain.gain, t = actx.currentTime, v0 = g.value;
     g.cancelScheduledValues(t);
-    g.setValueAtTime(g.value, t);
-    g.linearRampToValueAtTime(value, t + secs);
+    if (Math.abs(v0 - value) < 0.002 || secs <= 0.02) { g.setValueAtTime(value, t); return; }
+    const n = 48, c = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      const x = (k / (n - 1)) * Math.PI / 2;
+      c[k] = value > v0 ? v0 + (value - v0) * Math.sin(x) : value + (v0 - value) * Math.cos(x);
+    }
+    g.setValueCurveAtTime(c, t, secs);
   }
   function fadeOutDeck(d, secs) {
     clearInterval(d.tail);
     const gen = ++d.gen;
     rampTo(d, 0, secs);
     clearTimeout(d.timer);
-    d.timer = setTimeout(() => { if (d.gen === gen) { try { d.el.pause(); } catch (_) {} } }, secs * 1000 + 80);
+    d.timer = setTimeout(() => { if (d.gen === gen) { try { d.el.pause(); } catch (_) {} } }, secs * 1000 + 100);
   }
-  function fadeOutCurrent(secs) {
-    if (actx && curDeck >= 0) fadeOutDeck(decks[curDeck], secs);
+  // keep 以外の、鳴っているデッキをすべてフェードアウトする
+  function fadeOutOthers(keep, secs) {
+    decks.forEach((d, i) => { if (i !== keep && (d.gain.gain.value > 0.002 || !d.el.paused)) fadeOutDeck(d, secs); });
   }
-  const XFADE_S = 3;
-  const XC_N = 64, XC_IN = new Float32Array(XC_N), XC_OUT = new Float32Array(XC_N);
-  for (let k = 0; k < XC_N; k++) { const x = k / (XC_N - 1); XC_IN[k] = Math.sin(x * Math.PI / 2); XC_OUT[k] = Math.cos(x * Math.PI / 2); }
+  function pickDeck(excludeIdx) {
+    let best = -1, bv = Infinity;
+    decks.forEach((d, i) => {
+      if (i === excludeIdx) return;
+      const v = d.gain.gain.value;
+      if (v < bv) { bv = v; best = i; }
+    });
+    return best;
+  }
 
-  // 終わり際に、同じ録音を もう一方のデッキで頭から重ねて再生し、等パワーでクロスフェードする（途切れなくループ）
+  const XFADE_S = 3;
+  // 終わり際に、同じ録音を別のデッキで頭から重ね、等パワーでクロスフェードする（途切れなくループ）
   function crossLoop(d, gen, xf) {
     if (d.gen !== gen || d.tok !== playToken) return;
-    const o = decks[1 - decks.indexOf(d)];
+    const oi = d.next >= 0 ? d.next : pickDeck(decks.indexOf(d));
+    const o = decks[oi];
     clearTimeout(o.timer);
     clearInterval(o.tail);
     const ogen = ++o.gen;
-    o.url = d.url; o.tok = d.tok;
-    if (!o.preloaded || o.el.getAttribute('data-src') !== d.url) { o.el.src = d.url; o.el.setAttribute('data-src', d.url); }
-    o.preloaded = false;
+    o.url = d.url; o.tok = d.tok; o.next = -1;
+    if (o.el.getAttribute('data-src') !== d.url) { o.el.src = d.url; o.el.setAttribute('data-src', d.url); }
     o.el.loop = false;
     try { o.el.currentTime = 0; } catch (_) {}
     o.gain.gain.cancelScheduledValues(actx.currentTime);
     o.gain.gain.setValueAtTime(0, actx.currentTime);
     o.el.onended = () => {
-      if (o.gen !== ogen || o.tok !== playToken || curDeck !== decks.indexOf(o)) return;
+      if (o.gen !== ogen || o.tok !== playToken || curDeck !== oi) return;
       try { o.el.currentTime = 0; o.el.play(); } catch (_) {}
       rampTo(o, 1, FADE_IN_S);
       watchTail(o, ogen);
     };
-    const pr = o.el.play();
     const go = () => {
       if (d.gen !== gen || o.gen !== ogen || d.tok !== playToken) { if (o.gen === ogen) { try { o.el.pause(); } catch (_) {} } return; }
-      const t = actx.currentTime;
-      o.gain.gain.cancelScheduledValues(t);
-      o.gain.gain.setValueCurveAtTime(XC_IN, t, xf);
-      d.gain.gain.cancelScheduledValues(t);
-      d.gain.gain.setValueCurveAtTime(XC_OUT, t, xf);
-      curDeck = decks.indexOf(o);
+      rampTo(o, 1, xf);
+      rampTo(d, 0, xf);
+      curDeck = oi;
       clearTimeout(d.timer);
       d.timer = setTimeout(() => { if (d.gen === gen) { try { d.el.pause(); } catch (_) {} } }, xf * 1000 + 120);
       watchTail(o, ogen);
     };
+    const pr = o.el.play();
     if (pr && pr.then) pr.then(go).catch(() => {}); else go();
   }
 
@@ -336,11 +347,10 @@
       if (el.duration > XFADE_S * 2.5) {
         if (!pre && left <= XFADE_S + 10) {            // 次に重ねる側を先に読み込んでおく
           pre = true;
-          const o = decks[1 - decks.indexOf(d)];
-          if (o.gen !== d.gen || true) {
-            clearTimeout(o.timer);
-            o.el.src = d.url; o.el.setAttribute('data-src', d.url); o.el.load(); o.preloaded = true;
-          }
+          d.next = pickDeck(decks.indexOf(d));
+          const o = decks[d.next];
+          if (o.gain.gain.value < 0.002) { clearTimeout(o.timer); o.el.src = d.url; o.el.setAttribute('data-src', d.url); o.el.load(); }
+          else d.next = -1;
         }
         if (left <= XFADE_S + 0.1) { done = true; crossLoop(d, gen, Math.max(0.5, left - 0.05)); }
       } else if (left <= TAIL_FADE_S + 0.05) {
@@ -352,29 +362,29 @@
 
   function stopAudio() {
     playToken++;
-    fadeOutCurrent(FADE_OUT_S);
+    fadeOutOthers(-1, FADE_OUT_S);
     audioPlaying = false;
     updateAction();
   }
   function playSpot(spot) {
     const tok = ++playToken;
-    fadeOutCurrent(FADE_OUT_S);            // いま鳴っている音はフェードアウトしながら、新しい音をフェードインさせる
     audioPlaying = false;
-    if (!spot || !spot.audio_url || !initAudio()) { updateAction(); return; }
+    if (!spot || !spot.audio_url || !initAudio()) { fadeOutOthers(-1, FADE_OUT_S); updateAction(); return; }
     actx.resume().catch(() => {});
-    const i = curDeck < 0 ? 0 : 1 - curDeck;
+    // いま鳴っている音は、新しい音が鳴り始めてから、同時にフェードアウトさせる（間が空かない）
+    const i = pickDeck(curDeck);
     const d = decks[i];
     curDeck = i;
     clearTimeout(d.timer);
     clearInterval(d.tail);
     const gen = ++d.gen;
-    d.url = spot.audio_url; d.tok = tok; d.preloaded = false;
+    d.url = spot.audio_url; d.tok = tok; d.next = -1;
     const el = d.el;
     const g = d.gain.gain, t0 = actx.currentTime;
     g.cancelScheduledValues(t0);
     g.setValueAtTime(0, t0);
     el.onended = () => {
-      if (d.gen !== gen || tok !== playToken || curDeck !== decks.indexOf(d)) return;
+      if (d.gen !== gen || tok !== playToken || curDeck !== i) return;
       el.currentTime = 0;
       const p2 = el.play();
       if (p2 && p2.catch) p2.catch(() => {});
@@ -383,11 +393,13 @@
     };
     el.loop = false;
     el.src = spot.audio_url;
+    el.setAttribute('data-src', spot.audio_url);
     const pr = el.play();
     if (!pr || !pr.then) return;
     pr.then(() => {
       if (tok !== playToken || d.gen !== gen) { if (d.gen === gen) { try { el.pause(); } catch (_) {} } return; }
       rampTo(d, 1, FADE_IN_S);
+      fadeOutOthers(i, FADE_OUT_S);
       watchTail(d, gen);
       audioPlaying = true;
       updateAction();
