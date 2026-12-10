@@ -1,0 +1,146 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden; overscroll-behavior: none;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+[hidden] { display: none !important; }
+
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#view:active { cursor: grabbing; }
+
+/* Top HUD: 極限まで静かに */
+#hud-top {
+  position: fixed; top: 0; left: 0; right: 0;
+  padding: calc(16px + env(safe-area-inset-top)) 20px 10px;
+  display: flex; justify-content: space-between; align-items: flex-start;
+  pointer-events: none; z-index: 5;
+}
+.hud-left, .status-dot-btn { pointer-events: auto; }
+.brand { font-size: 11px; font-weight: 600; letter-spacing: 0.28em; color: rgba(255,255,255,0.45); }
+.compass-readout {
+  margin-top: 4px; font-size: 10px; letter-spacing: 0.16em; color: rgba(255,255,255,0.28);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 極小接続ドット（邪魔しない） */
+.status-dot-btn {
+  background: transparent; border: none; padding: 8px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.25); transition: 0.2s; }
+.dot.ok { background: #4ade80; opacity: 0.75; }
+.dot.warn { background: rgba(255,255,255,0.32); }
+.dot.err { background: rgba(248,113,113,0.65); }
+
+/* 右下：極薄レーダー＆ズーム */
+#hud-side {
+  position: fixed; right: 18px; bottom: calc(20px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 5;
+}
+#radar {
+  width: 72px; height: 72px; border-radius: 50%;
+  background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.12);
+}
+.zoom-group { display: flex; flex-direction: column; gap: 6px; }
+.icon-btn {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: transparent; color: rgba(255,255,255,0.5);
+  border: 1px solid rgba(255,255,255,0.16); font-size: 15px; line-height: 1;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.icon-btn:active { color: #fff; border-color: rgba(255,255,255,0.5); }
+
+/* 選択時：枠なし・静かに浮かぶアクション */
+#action-minimal {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(34px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  z-index: 6; pointer-events: auto;
+  animation: fadeUp 0.28s ease-out;
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.min-meta {
+  display: inline-flex; align-items: center; gap: 9px;
+  font-size: 11px; letter-spacing: 0.2em; color: rgba(255,255,255,0.58);
+  font-variant-numeric: tabular-nums;
+}
+.eq-bars { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 12px; }
+.eq-bars span { width: 1.5px; height: 3px; background: rgba(255,255,255,0.45); border-radius: 1px; }
+.eq-bars.playing span { background: #fff; animation: eq 0.9s ease-in-out infinite; }
+.eq-bars.playing span:nth-child(2) { animation-delay: 0.18s; }
+.eq-bars.playing span:nth-child(3) { animation-delay: 0.36s; }
+@keyframes eq { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+
+.go-btn {
+  font: inherit; font-size: 13px; font-weight: 500; letter-spacing: 0.24em;
+  color: rgba(255,255,255,0.92); background: transparent;
+  border: none; border-bottom: 1px solid rgba(255,255,255,0.55);
+  padding: 6px 4px 8px; cursor: pointer; transition: 0.2s;
+}
+.go-btn:hover { color: #fff; border-bottom-color: #fff; }
+.go-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* Toast */
+#toast {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  top: calc(56px + env(safe-area-inset-top));
+  font-size: 11px; letter-spacing: 0.12em; color: rgba(255,255,255,0.85);
+  background: rgba(20,20,20,0.85); border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 999px; padding: 6px 14px; z-index: 20; white-space: nowrap;
+}
+
+/* Status Modal */
+.modal {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.78); backdrop-filter: blur(8px);
+  z-index: 15; display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.modal-card {
+  width: min(90vw, 360px); background: #111; border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;
+}
+.modal-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; letter-spacing: 0.2em; color: rgba(255,255,255,0.7); }
+.status-rows { display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+.status-row { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid rgba(255,255,255,0.07); padding-bottom: 8px; }
+.status-row span:first-child { color: rgba(255,255,255,0.45); flex-shrink: 0; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: rgba(255,255,255,0.75); word-break: break-all; text-align: right; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.ghost-btn {
+  font: inherit; font-size: 11px; letter-spacing: 0.14em; color: rgba(255,255,255,0.7);
+  background: transparent; border: 1px solid rgba(255,255,255,0.22);
+  border-radius: 999px; padding: 6px 14px; cursor: pointer;
+}
+.ghost-btn:hover { color: #fff; border-color: rgba(255,255,255,0.55); }
+
+/* レシート排出オーバーレイ（紙が下からスッとせり上がる） */
+.receipt-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.86); backdrop-filter: blur(10px);
+  z-index: 18; display: flex; align-items: center; justify-content: center;
+  padding: 24px 16px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+.receipt-stage {
+  display: flex; flex-direction: column; align-items: center; gap: 18px;
+  max-height: 92vh;
+}
+.receipt-sheet {
+  width: 300px; max-width: 86vw; background: #fff; position: relative;
+  box-shadow: 0 28px 70px rgba(0,0,0,0.95);
+  animation: feedReceipt 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes feedReceipt {
+  from { opacity: 0; transform: translateY(60px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.receipt-sheet::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -7px; height: 7px;
+  background: radial-gradient(circle at 5px 0, #fff 4.5px, transparent 5px) repeat-x;
+  background-size: 10px 7px;
+}
+#pv-img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.receipt-footer-actions { display: flex; gap: 12px; }
+
+button { touch-action: manipulation; }
