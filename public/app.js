@@ -320,14 +320,22 @@
     const g = d.gain.gain, t0 = actx.currentTime;
     g.cancelScheduledValues(t0);
     g.setValueAtTime(0, t0);
-    el.onended = () => { if (d.gen === gen && tok === playToken) { audioPlaying = false; updateAction(); } };
-    el.loop = true;
+    el.onended = () => {
+      if (d.gen !== gen || tok !== playToken) return;
+      el.currentTime = 0;
+      const p2 = el.play();
+      if (p2 && p2.catch) p2.catch(() => {});
+      rampTo(d, 1, FADE_IN_S);
+      watchTail(d, gen);
+    };
+    el.loop = false;
     el.src = spot.audio_url;
     const pr = el.play();
     if (!pr || !pr.then) return;
     pr.then(() => {
       if (tok !== playToken || d.gen !== gen) { if (d.gen === gen) { try { el.pause(); } catch (_) {} } return; }
       rampTo(d, 1, FADE_IN_S);
+      watchTail(d, gen);
       audioPlaying = true;
       updateAction();
     }).catch((err) => {
